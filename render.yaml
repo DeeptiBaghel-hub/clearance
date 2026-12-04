@@ -16,9 +16,7 @@ services:
       - key: COOKIE_SECURE
         value: "1"
       - key: SEED_DEMO_USERS
-        value: "1"
-      - key: DEMO_PASSWORD
-        value: demo-pass-2027
+        value: "0"
       - key: DATA_DIR
         value: /app/data
       - key: CHROMA_DIR

@@ -155,10 +155,11 @@ EMBEDDINGS=hashing
 JWT_SECRET=<random string of at least 32 characters>
 COOKIE_SECURE=1
 SEED_DEMO_USERS=1
-DEMO_PASSWORD=<temporary public demo password>
+DEMO_PASSWORD=<strong password for fictional demo accounts only>
 ```
 
 `LLM_MODE=demo` uses a deterministic stand-in model and `EMBEDDINGS=hashing` uses the offline embedding model. This is suitable for a live portfolio demo, but it is not real-model retrieval-quality evaluation.
+The checked-in Render blueprint defaults to `SEED_DEMO_USERS=0` and does not create shared demo logins. Keep that setting for your company-specific deployment. Only turn demo seeding on for a public demo with fictional documents and a non-default password.
 
 1. Create a Neon project on its Free plan. Neon currently lists the Free plan as permanent, **no credit card required**, with 1 GB Postgres storage per project and `pgvector` available. See [Neon pricing](https://neon.com/pricing).
 2. Copy the **pooled** Neon connection string and add it as `DATABASE_URL` in the Render service's environment. Keep it secret; do not commit it or put it in Vercel. Render's free filesystem is ephemeral, so the app switches to Neon for users, audit records, uploaded document text, and vectors when this variable is set.
