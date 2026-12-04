@@ -14,7 +14,9 @@ CREATE TABLE IF NOT EXISTS users (
     name TEXT NOT NULL,
     tenant TEXT NOT NULL,
     role TEXT NOT NULL,
-    password_hash TEXT NOT NULL
+    password_hash TEXT NOT NULL,
+    must_change_password INTEGER NOT NULL DEFAULT 0,
+    session_version INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS audit_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -42,6 +44,13 @@ class Database:
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as conn:
             conn.executescript(SCHEMA)
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+            if "must_change_password" not in columns:
+                conn.execute(
+                    "ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0"
+                )
+            if "session_version" not in columns:
+                conn.execute("ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0")
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -67,6 +76,35 @@ class Database:
         with self._conn() as c:
             row = c.execute("SELECT * FROM users WHERE email = ?", (email.lower(),)).fetchone()
         return dict(row) if row else None
+
+    def create_user(
+        self, email: str, name: str, tenant: str, role: str, password_hash: str,
+        *, must_change_password: bool = False,
+    ) -> bool:
+        with self._conn() as c:
+            cursor = c.execute(
+                "INSERT OR IGNORE INTO users "
+                "(email, name, tenant, role, password_hash, must_change_password) VALUES (?,?,?,?,?,?)",
+                (email.lower(), name, tenant, role, password_hash, int(must_change_password)),
+            )
+        return cursor.rowcount == 1
+
+    def list_users(self, tenant: str) -> list[dict[str, Any]]:
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT email, name, tenant, role, must_change_password FROM users "
+                "WHERE tenant = ? ORDER BY name COLLATE NOCASE",
+                (tenant,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def set_password(self, email: str, password_hash: str) -> None:
+        with self._conn() as c:
+            c.execute(
+                "UPDATE users SET password_hash = ?, must_change_password = 0, "
+                "session_version = session_version + 1 WHERE email = ?",
+                (password_hash, email.lower()),
+            )
 
     def user_count(self) -> int:
         with self._conn() as c:

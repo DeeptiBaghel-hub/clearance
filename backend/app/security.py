@@ -31,6 +31,7 @@ class Principal:
     name: str
     tenant: str
     role: str
+    must_change_password: bool = False
 
     @property
     def departments(self) -> tuple[str, ...]:
@@ -63,13 +64,22 @@ def verify_password(password: str, stored: str | None) -> bool:
 
 
 # ---- tokens ----
-def create_token(email: str, secret: str) -> str:
+def create_token(email: str, secret: str, session_version: int = 0) -> str:
     now = int(time.time())
-    return jwt.encode({"sub": email, "iat": now, "exp": now + TOKEN_TTL_SECONDS}, secret, algorithm="HS256")
+    return jwt.encode(
+        {"sub": email, "iat": now, "exp": now + TOKEN_TTL_SECONDS, "ver": session_version},
+        secret,
+        algorithm="HS256",
+    )
+
+
+def read_token_claims(token: str, secret: str) -> dict | None:
+    try:
+        return jwt.decode(token, secret, algorithms=["HS256"])
+    except jwt.PyJWTError:
+        return None
 
 
 def read_token(token: str, secret: str) -> str | None:
-    try:
-        return jwt.decode(token, secret, algorithms=["HS256"])["sub"]
-    except jwt.PyJWTError:
-        return None
+    claims = read_token_claims(token, secret)
+    return claims.get("sub") if claims else None

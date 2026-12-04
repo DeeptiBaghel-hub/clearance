@@ -30,7 +30,7 @@ def parse_markdown(path: Path) -> tuple[dict[str, str], str]:
     return meta, text[match.end():].strip()
 
 
-def load_documents(data_dir: Path) -> list[Document]:
+def load_documents(data_dir: Path, uploads_dir: Path | None = None) -> list[Document]:
     """Every chunk is tagged tenant (from its folder) + department (from its front matter).
 
     A document with an unknown department is rejected loudly: silently defaulting it to something readable
@@ -38,27 +38,36 @@ def load_documents(data_dir: Path) -> list[Document]:
     """
     splitter = RecursiveCharacterTextSplitter(chunk_size=700, chunk_overlap=100)
     chunks: list[Document] = []
-    for tenant_dir in sorted(p for p in Path(data_dir).iterdir() if p.is_dir()):
-        for path in sorted(tenant_dir.glob("*.md")):
-            meta, body = parse_markdown(path)
-            department = meta.get("department", "")
-            if department not in DEPARTMENTS:
-                raise ValueError(f"{path}: unknown department {department!r}; expected one of {sorted(DEPARTMENTS)}")
-            if not meta.get("title"):
-                raise ValueError(f"{path}: missing title")
-            for i, piece in enumerate(splitter.split_text(body)):
-                chunks.append(
-                    Document(
-                        page_content=piece,
-                        metadata={
-                            "tenant": tenant_dir.name,
-                            "department": department,
-                            "title": meta["title"],
-                            "source": f"{tenant_dir.name}/{path.name}",
-                            "chunk": i,
-                        },
+    roots = [(Path(data_dir), "")]
+    if uploads_dir is not None:
+        roots.append((Path(uploads_dir), "uploads/"))
+    for root, source_prefix in roots:
+        if not root.is_dir():
+            continue
+        for tenant_dir in sorted(p for p in root.iterdir() if p.is_dir()):
+            for path in sorted(tenant_dir.rglob("*.md")):
+                meta, body = parse_markdown(path)
+                department = meta.get("department", "")
+                if department not in DEPARTMENTS:
+                    raise ValueError(f"{path}: unknown department {department!r}; expected one of {sorted(DEPARTMENTS)}")
+                if not meta.get("title"):
+                    raise ValueError(f"{path}: missing title")
+                for i, piece in enumerate(splitter.split_text(body)):
+                    chunks.append(
+                        Document(
+                            page_content=piece,
+                            metadata={
+                                "tenant": tenant_dir.name,
+                                "department": department,
+                                "title": meta["title"],
+                                "source": (
+                                    f"{tenant_dir.name}/{source_prefix}"
+                                    f"{path.relative_to(tenant_dir).as_posix()}"
+                                ),
+                                "chunk": i,
+                            },
+                        )
                     )
-                )
     return chunks
 
 
@@ -80,9 +89,10 @@ def ingest(settings: Settings, store: Chroma | None = None, *, reset: bool = Fal
         store = open_store(settings, store.embeddings)
     if store.get(limit=1)["ids"]:
         return store, 0
-    chunks = load_documents(settings.data_dir)
-    ids = [f"{c.metadata['source']}#{c.metadata['chunk']}" for c in chunks]
-    store.add_documents(chunks, ids=ids)
+    chunks = load_documents(settings.data_dir, settings.db_path.parent / "uploads")
+    if chunks:
+        ids = [f"{c.metadata['source']}#{c.metadata['chunk']}" for c in chunks]
+        store.add_documents(chunks, ids=ids)
     return store, len(chunks)
 
 

@@ -44,7 +44,7 @@ def test_login_sets_an_httponly_cookie_and_never_returns_the_hash(client):
     assert r.status_code == 200 and r.json()["user"]["role"] == "employee"
     assert r.json()["user"]["departments"] == ["general", "engineering"] and r.json()["user"]["canAudit"] is False
     assert "httponly" in r.headers["set-cookie"].lower() and "samesite=lax" in r.headers["set-cookie"].lower()
-    assert "password" not in r.text.lower()
+    assert "password_hash" not in r.text.lower()
 
 
 def test_wrong_password_and_unknown_email_look_identical(client):
@@ -112,6 +112,138 @@ def test_only_admins_can_read_the_audit_log(client):
     client.post("/api/auth/logout")
     login(client, "hannah@acme.test")        # HR is not an audit role either
     assert client.get("/api/audit").status_code == 403
+
+
+def test_company_admin_can_upload_and_revoke_tenant_scoped_documents(make_client, tmp_path):
+    client = make_client(data_dir=tmp_path / "documents", chroma_dir=tmp_path / "chroma")
+    login(client, "ada@acme.test")
+    payload = {
+        "title": "Restricted Project Notes",
+        "department": "hr",
+        "content": "Project Quartz has a confidential onboarding process.",
+    }
+
+    created = client.post("/api/documents", json=payload)
+    assert created.status_code == 201
+    document = created.json()
+    assert client.get("/api/documents").json()["documents"] == [document]
+    _, admin_events = ask(client, "Tell me about Project Quartz confidential onboarding")
+    assert admin_events[-1]["citations"][0]["title"] == payload["title"]
+    saved_file = tmp_path / "uploads" / "acme" / f"{document['id']}.md"
+    assert saved_file.is_file()
+
+    client.post("/api/auth/logout")
+    login(client, "grace@globex.test")
+    assert client.get("/api/documents").json()["documents"] == []
+    assert client.delete(f"/api/documents/{document['id']}").status_code == 404
+
+    client.post("/api/auth/logout")
+    login(client, "alice@acme.test")
+    assert client.get("/api/documents").status_code == 403
+    assert client.delete(f"/api/documents/{document['id']}").status_code == 403
+    _, events = ask(client, "Tell me about Project Quartz confidential onboarding")
+    assert all("Restricted Project Notes" not in json.dumps(event) for event in events)
+
+    client.post("/api/auth/logout")
+    login(client, "ada@acme.test")
+    assert client.delete(f"/api/documents/{document['id']}").status_code == 204
+    assert not saved_file.exists()
+    assert client.get("/api/documents").json()["documents"] == []
+    assert client.delete(f"/api/documents/{document['id']}").status_code == 404
+    _, events_after_removal = ask(client, "Tell me about Project Quartz confidential onboarding")
+    assert events_after_removal[-1]["outcome"] == "no_answer"
+
+
+def test_document_upload_rejects_invalid_departments_and_oversized_content(make_client, tmp_path):
+    client = make_client(data_dir=tmp_path / "documents", chroma_dir=tmp_path / "chroma")
+    login(client, "ada@acme.test")
+    payload = {"title": "Policy", "department": "unknown", "content": "text"}
+    assert client.post("/api/documents", json=payload).status_code == 422
+    payload["department"] = "general"
+    payload["content"] = "x" * 200_001
+    assert client.post("/api/documents", json=payload).status_code in {413, 422}
+    assert client.get("/api/documents").json()["documents"] == []
+
+
+def test_company_admin_can_create_tenant_users_with_temporary_passwords(make_client):
+    client = make_client()
+    login(client, "ada@acme.test")
+    response = client.post("/api/users", json={
+        "name": "New Employee",
+        "email": "new.employee@acme.test",
+        "role": "employee",
+    })
+    assert response.status_code == 201
+    result = response.json()
+    assert result["user"] == {
+        "email": "new.employee@acme.test",
+        "name": "New Employee",
+        "tenant": "acme",
+        "role": "employee",
+        "departments": ["general", "engineering"],
+        "canAudit": False,
+        "mustChangePassword": True,
+    }
+    temporary_password = result["temporaryPassword"]
+    assert len(temporary_password) >= 16
+    assert "temporaryPassword" not in client.get("/api/users").text
+    assert client.post("/api/users", json={
+        "name": "Duplicate",
+        "email": "NEW.EMPLOYEE@acme.test",
+        "role": "employee",
+    }).status_code == 409
+
+    client.post("/api/auth/logout")
+    login_response = login(client, "new.employee@acme.test", temporary_password)
+    assert login_response.status_code == 200
+    assert login_response.json()["user"]["mustChangePassword"] is True
+    old_token = client.cookies.get("cl_token")
+    assert client.post("/api/chat", json={"question": "Can I read my policies?"}).status_code == 403
+    assert client.post("/api/auth/change-password", json={
+        "current_password": temporary_password,
+        "new_password": "my-new-secure-password",
+    }).status_code == 200
+    new_token = client.cookies.get("cl_token")
+    client.cookies.clear()
+    client.cookies.set("cl_token", old_token)
+    assert client.get("/api/auth/me").status_code == 401
+    client.cookies.clear()
+    client.cookies.set("cl_token", new_token)
+    assert client.get("/api/auth/me").json()["user"]["mustChangePassword"] is False
+    client.post("/api/auth/logout")
+    assert login(client, "new.employee@acme.test", temporary_password).status_code == 401
+    assert login(client, "new.employee@acme.test", "my-new-secure-password").status_code == 200
+
+
+def test_users_are_tenant_scoped_and_only_admins_can_create_them(make_client):
+    client = make_client()
+    login(client, "ada@acme.test")
+    created = client.post("/api/users", json={
+        "name": "Acme HR",
+        "email": "new.hr@acme.test",
+        "role": "hr",
+    })
+    assert created.status_code == 201
+    client.post("/api/auth/logout")
+
+    login(client, "grace@globex.test")
+    users = client.get("/api/users").json()["users"]
+    assert all(user["tenant"] == "globex" for user in users)
+    assert "new.hr@acme.test" not in {user["email"] for user in users}
+    assert client.post("/api/users", json={
+        "name": "Nope",
+        "email": "nope@globex.test",
+        "role": "admin",
+    }).status_code == 201
+    client.post("/api/auth/logout")
+
+    login(client, "gary@globex.test")
+    assert client.get("/api/users").status_code == 403
+    assert client.post("/api/users", json={
+        "name": "Nope",
+        "email": "other@globex.test",
+        "role": "admin",
+    }).status_code == 403
 
 
 def test_audit_log_is_scoped_to_the_admins_own_company(make_client):
