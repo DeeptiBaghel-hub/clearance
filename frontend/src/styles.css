@@ -117,6 +117,24 @@ kbd { font: 500 .8rem var(--sans); padding: 1px 6px; border: 1px solid var(--rul
 /* ---------- audit ---------- */
 .page-title { font: 600 1.9rem/1.2 var(--serif); margin-bottom: 8px; }
 .lede { max-width: 66ch; margin-bottom: 28px; }
+.document-form { max-width: 620px; padding: 24px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; }
+.document-form h2, .document-list h2 { font: 600 1.25rem/1.3 var(--serif); margin-bottom: 8px; }
+.document-form > .muted { margin-bottom: 20px; font-size: .9rem; }
+.document-form .field input, .document-form .field select { width: 100%; }
+.document-form .field input[type='file'] { border: 0; font-size: .95rem; }
+.document-form .field select { padding: 8px; color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); font: inherit; }
+.document-list { max-width: 760px; margin-top: 40px; }
+.document-list ul { margin-top: 12px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; }
+.document-list li { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--rule); }
+.document-list li:last-child { border-bottom: 0; }
+.document-list .sub { display: block; color: var(--muted); font-size: .88rem; }
+.team-role { color: var(--muted); font-size: .9rem; }
+.temporary-password { max-width: 620px; margin-top: 20px; padding: 18px 22px; background: var(--sheet); border: 1px solid var(--ok); border-radius: 4px; overflow-wrap: anywhere; }
+.temporary-password h2 { font: 600 1.1rem/1.3 var(--serif); margin-bottom: 6px; }
+.temporary-password p { color: var(--muted); font-size: .9rem; margin-bottom: 10px; }
+.temporary-password code { font-size: 1rem; font-weight: 600; user-select: all; }
+.password-page .document-form { margin: 0 auto; }
+.success-notice { margin: 16px 0; padding: 10px 14px; border-left: 3px solid var(--ok); background: var(--sheet); font-size: .95rem; }
 .table-wrap { overflow-x: auto; background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; }
 table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--rule); vertical-align: top; }

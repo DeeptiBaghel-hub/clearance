@@ -6,7 +6,7 @@ import re
 from getpass import getpass
 
 from .config import Settings
-from .db import Database
+from .db import open_database
 from .security import hash_password
 
 
@@ -23,7 +23,7 @@ def provision_admin(settings: Settings, *, tenant: str, name: str, email: str, p
     if len(password) < 12 or len(password) > 200:
         raise ValueError("Admin password must be between 12 and 200 characters.")
 
-    db = Database(settings.db_path)
+    db = open_database(settings)
     if db.list_users(tenant):
         raise ValueError(f"Tenant {tenant!r} already has users.")
     if not db.create_user(email, name, tenant, "admin", hash_password(password), must_change_password=True):

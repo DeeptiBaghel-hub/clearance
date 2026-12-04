@@ -1,4 +1,4 @@
-"""SQLite storage for users and the audit log (standard library only)."""
+"""Local SQLite storage; ``open_database`` selects Neon when DATABASE_URL is configured."""
 from __future__ import annotations
 
 import json
@@ -35,6 +35,14 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_tenant_ts ON audit_log (tenant, ts DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_email_ts ON audit_log (email, ts DESC);
+CREATE TABLE IF NOT EXISTS documents (
+    id TEXT PRIMARY KEY,
+    tenant TEXT NOT NULL,
+    title TEXT NOT NULL,
+    department TEXT NOT NULL,
+    content TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_documents_tenant ON documents (tenant);
 """
 
 
@@ -98,6 +106,38 @@ class Database:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def create_document(
+        self, document_id: str, tenant: str, title: str, department: str, content: str
+    ) -> None:
+        with self._conn() as c:
+            c.execute(
+                "INSERT INTO documents (id, tenant, title, department, content) VALUES (?,?,?,?,?)",
+                (document_id, tenant, title, department, content),
+            )
+
+    def list_documents(self, tenant: str) -> list[dict[str, Any]]:
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT id, tenant, title, department, content FROM documents "
+                "WHERE tenant = ? ORDER BY title COLLATE NOCASE",
+                (tenant,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def list_all_documents(self) -> list[dict[str, Any]]:
+        with self._conn() as c:
+            rows = c.execute(
+                "SELECT id, tenant, title, department, content FROM documents ORDER BY tenant, title"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def delete_document(self, document_id: str, tenant: str) -> bool:
+        with self._conn() as c:
+            cursor = c.execute(
+                "DELETE FROM documents WHERE id = ? AND tenant = ?", (document_id, tenant)
+            )
+        return cursor.rowcount == 1
+
     def set_password(self, email: str, password_hash: str) -> None:
         with self._conn() as c:
             c.execute(
@@ -142,3 +182,11 @@ class Database:
             return c.execute(
                 "SELECT COUNT(*) FROM audit_log WHERE email = ? AND ts >= ?", (email, time.time() - window_seconds)
             ).fetchone()[0]
+
+
+def open_database(settings):
+    if settings.database_url:
+        from .neon import NeonDatabase
+
+        return NeonDatabase(settings.database_url)
+    return Database(settings.db_path)

@@ -25,3 +25,5 @@ services:
         value: /var/lib/clearance/chroma
       - key: DB_PATH
         value: /var/lib/clearance/clearance.db
+      - key: DATABASE_URL
+        sync: false

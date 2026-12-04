@@ -30,15 +30,18 @@ class Settings:
     cookie_secure: bool
     seed_demo_users: bool
     demo_password: str
+    database_url: str | None = None
+    vector_dimensions: int = 1024
 
     @classmethod
     def from_env(cls) -> "Settings":
         load_dotenv(BACKEND_DIR / ".env")  # real environment variables always win over the file
         key = os.getenv("OPENAI_API_KEY") or None
+        embeddings = os.getenv("EMBEDDINGS", "openai" if key else "hashing")
         return cls(
             openai_api_key=key,
             openai_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
-            embeddings=os.getenv("EMBEDDINGS", "openai" if key else "hashing"),
+            embeddings=embeddings,
             jwt_secret=os.getenv("JWT_SECRET", ""),
             data_dir=Path(os.getenv("DATA_DIR", BACKEND_DIR / "data")),
             chroma_dir=Path(os.getenv("CHROMA_DIR", BACKEND_DIR / ".chroma")),
@@ -50,4 +53,8 @@ class Settings:
             cookie_secure=_bool("COOKIE_SECURE", False),
             seed_demo_users=_bool("SEED_DEMO_USERS", True),
             demo_password=os.getenv("DEMO_PASSWORD", "demo-pass-2027"),
+            database_url=os.getenv("DATABASE_URL") or None,
+            vector_dimensions=int(os.getenv(
+                "VECTOR_DIMENSIONS", "1536" if embeddings == "openai" else "1024"
+            )),
         )

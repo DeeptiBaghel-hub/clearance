@@ -19,7 +19,8 @@ class PermissionAwareRetriever:
         self.k = k
 
     def store_count(self) -> int:
-        return int(self.store._collection.count())
+        count = getattr(self.store, "count", None)
+        return int(count() if count else self.store._collection.count())
 
     @staticmethod
     def build_filter(principal: Principal) -> dict:

@@ -44,6 +44,19 @@ export const login = (email, password) =>
 export const logout = () => request('/auth/logout', { method: 'POST' });
 export const getMe = () => request('/auth/me');
 export const getAudit = () => request('/audit?limit=100');
+export const getUsers = () => request('/users');
+export const createUser = (user) =>
+  request('/users', { method: 'POST', body: JSON.stringify(user) });
+export const changePassword = (currentPassword, newPassword) =>
+  request('/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+export const getDocuments = () => request('/documents');
+export const uploadDocument = (document) =>
+  request('/documents', { method: 'POST', body: JSON.stringify(document) });
+export const deleteDocument = (id) =>
+  request(`/documents/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 /** Streams the agent's progress for one question. Calls onEvent for every event; resolves when the stream ends. */
 export async function streamChat(question, onEvent, signal) {

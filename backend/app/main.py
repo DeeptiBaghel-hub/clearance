@@ -15,9 +15,9 @@ from pydantic import BaseModel, Field
 
 from .chains import Chains, build_chains
 from .config import Settings
-from .db import Database
+from .db import open_database
 from .graph import build_graph
-from .ingest import ingest, load_documents, open_store, parse_markdown
+from .ingest import ingest, load_documents, open_store
 from .retriever import PermissionAwareRetriever
 from .security import (AUDIT_ROLES, COOKIE_NAME, DEPARTMENTS, ROLE_DEPARTMENTS, TOKEN_TTL_SECONDS, Principal,
                        create_token, hash_password, read_token_claims, verify_password)
@@ -64,8 +64,12 @@ def create_app(settings: Settings | None = None, *, chains: Chains | None = None
         chains = chains or build_demo_chains()
         embeddings = embeddings or HashingEmbeddings()
 
-    db = Database(settings.db_path)
-    store, _ = ingest(settings, open_store(settings, embeddings))
+    db = open_database(settings)
+    store, _ = ingest(
+        settings,
+        open_store(settings, embeddings),
+        persisted_documents=db.list_all_documents(),
+    )
     retriever = PermissionAwareRetriever(store, settings.retrieve_k)
     if chains is None:
         if not settings.openai_api_key:
@@ -191,18 +195,10 @@ def create_app(settings: Settings | None = None, *, chains: Chains | None = None
         return {"ok": True}
 
     def uploaded_documents(principal: Principal) -> list[dict]:
-        directory = settings.db_path.parent / "uploads" / principal.tenant
-        if not directory.exists():
-            return []
-        documents = []
-        for path in sorted(directory.glob("*.md")):
-            metadata, _ = parse_markdown(path)
-            documents.append({
-                "id": path.stem,
-                "title": metadata["title"],
-                "department": metadata["department"],
-            })
-        return documents
+        return [
+            {"id": row["id"], "title": row["title"], "department": row["department"]}
+            for row in db.list_documents(principal.tenant)
+        ]
 
     @app.get("/api/documents")
     def list_documents(principal: Principal = Depends(active_user)):
@@ -243,7 +239,9 @@ def create_app(settings: Settings | None = None, *, chains: Chains | None = None
                 raise ValueError("The uploaded document did not produce any indexable content.")
             ids = [f"{source}#{chunk.metadata['chunk']}" for chunk in document_chunks]
             app.state.store.add_documents(document_chunks, ids=ids)
+            db.create_document(document_id, principal.tenant, title, body.department, content)
         except Exception:
+            app.state.store.delete(where={"source": source})
             path.unlink(missing_ok=True)
             raise
         return {"id": document_id, "title": title, "department": body.department}
@@ -253,10 +251,11 @@ def create_app(settings: Settings | None = None, *, chains: Chains | None = None
         require_admin(principal)
         document_id = str(document_id)
         path = settings.db_path.parent / "uploads" / principal.tenant / f"{document_id}.md"
-        if not path.is_file():
+        if not any(row["id"] == document_id for row in db.list_documents(principal.tenant)):
             raise HTTPException(status_code=404, detail="Document not found.")
         app.state.store.delete(where={"source": f"{principal.tenant}/uploads/{document_id}.md"})
-        path.unlink()
+        db.delete_document(document_id, principal.tenant)
+        path.unlink(missing_ok=True)
         return Response(status_code=204)
 
     @app.post("/api/auth/login")

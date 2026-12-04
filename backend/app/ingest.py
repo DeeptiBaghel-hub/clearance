@@ -5,7 +5,6 @@ import argparse
 import re
 from pathlib import Path
 
-from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -71,34 +70,89 @@ def load_documents(data_dir: Path, uploads_dir: Path | None = None) -> list[Docu
     return chunks
 
 
-def open_store(settings: Settings, embeddings: Embeddings | None = None) -> Chroma:
+def open_store(settings: Settings, embeddings: Embeddings | None = None):
+    embedding_function = embeddings or get_embeddings(settings)
+    if settings.database_url:
+        from .neon import NeonVectorStore
+
+        dimensions = getattr(embedding_function, "dim", settings.vector_dimensions)
+        return NeonVectorStore(
+            settings.database_url,
+            f"clearance_{settings.embeddings}",
+            embedding_function,
+            dimensions,
+        )
+    from langchain_chroma import Chroma
+
     # The collection name includes the embedding type: vectors from different models are not comparable.
     return Chroma(
         collection_name=f"clearance_{settings.embeddings}",
-        embedding_function=embeddings or get_embeddings(settings),
+        embedding_function=embedding_function,
         persist_directory=str(settings.chroma_dir),
         collection_metadata={"hnsw:space": "cosine"},
     )
 
 
-def ingest(settings: Settings, store: Chroma | None = None, *, reset: bool = False) -> tuple[Chroma, int]:
-    """Index the documents if the store is empty (or always, with reset=True). Returns (store, chunks indexed)."""
+def load_persisted_documents(rows: list[dict]) -> list[Document]:
+    splitter = RecursiveCharacterTextSplitter(chunk_size=700, chunk_overlap=100)
+    chunks = []
+    for row in rows:
+        if row["department"] not in DEPARTMENTS or not row["title"]:
+            raise ValueError(f"Invalid persisted document metadata for {row['id']}.")
+        for i, piece in enumerate(splitter.split_text(row["content"])):
+            chunks.append(Document(
+                page_content=piece,
+                metadata={
+                    "tenant": row["tenant"],
+                    "department": row["department"],
+                    "title": row["title"],
+                    "source": f"{row['tenant']}/uploads/{row['id']}.md",
+                    "chunk": i,
+                },
+            ))
+    return chunks
+
+
+def ingest(
+    settings: Settings,
+    store=None,
+    *,
+    reset: bool = False,
+    persisted_documents: list[dict] | None = None,
+):
+    """Reconcile static and uploaded documents with the selected vector store."""
     store = store or open_store(settings)
     if reset:
         store.delete_collection()
         store = open_store(settings, store.embeddings)
-    if store.get(limit=1)["ids"]:
-        return store, 0
     chunks = load_documents(settings.data_dir, settings.db_path.parent / "uploads")
-    if chunks:
-        ids = [f"{c.metadata['source']}#{c.metadata['chunk']}" for c in chunks]
-        store.add_documents(chunks, ids=ids)
-    return store, len(chunks)
+    if persisted_documents:
+        chunks.extend(load_persisted_documents(persisted_documents))
+    by_id = {
+        f"{chunk.metadata['source']}#{chunk.metadata['chunk']}": chunk
+        for chunk in chunks
+    }
+    ids = list(by_id)
+    if not ids:
+        return store, 0
+    existing = set(store.get(ids=ids)["ids"])
+    missing_ids = [doc_id for doc_id in ids if doc_id not in existing]
+    missing_documents = [by_id[doc_id] for doc_id in missing_ids]
+    if missing_documents:
+        store.add_documents(missing_documents, ids=missing_ids)
+    return store, len(missing_documents)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Index the documents in data/ into the vector store.")
     parser.add_argument("--reset", action="store_true", help="drop the existing index and rebuild it")
     args = parser.parse_args()
-    _, count = ingest(Settings.from_env(), reset=args.reset)
+    from .db import open_database
+
+    settings = Settings.from_env()
+    _, count = ingest(
+        settings,
+        reset=args.reset,
+        persisted_documents=open_database(settings).list_all_documents(),
+    )
     print(f"Indexed {count} chunks." if count else "Index already populated (use --reset to rebuild).")

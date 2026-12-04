@@ -36,6 +36,10 @@ export function AuthProvider({ children }) {
       user,
       loading,
       login: async (email, password) => setUser((await api.login(email, password)).user),
+      changePassword: async (currentPassword, newPassword) => {
+        await api.changePassword(currentPassword, newPassword);
+        setUser((await api.getMe()).user);
+      },
       logout: async () => {
         await api.logout().catch(() => {});
         setUser(null);
