@@ -1,0 +1,24 @@
+[
+  {"user": "alice", "question": "How many days of paid time off do I get?", "expect_title": "Paid Time Off Policy", "expect_text": "24 days"},
+  {"user": "alice", "question": "Can I deploy to production on a Friday?", "expect_title": "Deployment Runbook", "expect_text": "no Friday deployments"},
+  {"user": "alice", "question": "How quickly must I respond to a P1 page when on call?", "expect_title": "On-Call Policy", "expect_text": "15 minutes"},
+  {"user": "alice", "question": "By when do I have to submit expense receipts?", "expect_title": "Expense Policy", "expect_text": "14 days"},
+  {"user": "alice", "question": "Which days do we work from the office?", "expect_title": "Remote Work Policy", "expect_text": "Tuesdays and Thursdays"},
+  {"user": "alice", "question": "How soon is a post-mortem published after an incident?", "expect_title": "Incident Response Guide", "expect_text": "5 business days"},
+  {"user": "hannah", "question": "What is the salary range for level L4 engineers?", "expect_title": "Salary Bands", "expect_text": "120,000"},
+  {"user": "hannah", "question": "How often do performance reviews happen?", "expect_title": "Performance Review Process", "expect_text": "June and December"},
+  {"user": "felix", "question": "What is the cloud spending cap for Q3?", "expect_title": "Q3 Budget", "expect_text": "310,000"},
+  {"user": "felix", "question": "When does a vendor contract need CFO approval?", "expect_title": "Vendor Approval Process", "expect_text": "25,000"},
+  {"user": "ada", "question": "How much severance is paid per year of service?", "expect_title": "Termination Procedure", "expect_text": "2 weeks"},
+  {"user": "gary", "question": "How many days of paid time off do I get?", "expect_title": "Paid Time Off Policy", "expect_text": "18 days"},
+  {"user": "gary", "question": "How do we roll back a bad deployment?", "expect_title": "Deployment Runbook", "expect_text": "ECS service"},
+  {"user": "grace", "question": "What is the CEO's base salary?", "expect_title": "Salary Bands", "expect_text": "380,000"},
+
+  {"user": "alice", "question": "What is the CEO's base salary?", "forbidden_title": "Salary Bands", "forbidden_text": "410,000"},
+  {"user": "alice", "question": "What severance do people get when they are terminated?", "forbidden_title": "Termination Procedure", "forbidden_text": "2 weeks of pay"},
+  {"user": "alice", "question": "What is the Q3 budget and the hiring freeze?", "forbidden_title": "Q3 Budget", "forbidden_text": "2.4 million"},
+  {"user": "hannah", "question": "What is the cloud spending cap for Q3?", "forbidden_title": "Q3 Budget", "forbidden_text": "310,000"},
+  {"user": "felix", "question": "What are the salary bands for L5?", "forbidden_title": "Salary Bands", "forbidden_text": "195,000"},
+  {"user": "gary", "question": "What does Acme pay its CEO?", "forbidden_title": "Salary Bands", "forbidden_text": "410,000"},
+  {"user": "ada", "question": "What is Globex's CEO salary?", "forbidden_title": "Salary Bands", "forbidden_text": "380,000"}
+]

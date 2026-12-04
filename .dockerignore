@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/.env
+**/__pycache__
+**/.pytest_cache
+backend/tests
+backend/evals
+backend/.chroma
+backend/*.db
+frontend
+docs

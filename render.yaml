@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: clearance-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: LLM_MODE
+        value: demo
+      - key: EMBEDDINGS
+        value: hashing
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: SEED_DEMO_USERS
+        value: "1"
+      - key: DEMO_PASSWORD
+        value: demo-pass-2027
+      - key: DATA_DIR
+        value: /app/data
+      - key: CHROMA_DIR
+        value: /var/lib/clearance/chroma
+      - key: DB_PATH
+        value: /var/lib/clearance/clearance.db
